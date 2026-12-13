@@ -1,0 +1,21 @@
+# TensorRT-LLM runtime config: Qwen3-4B + DeepSeek's standalone DSpark drafter
+# (block 7, with a confidence head) on one H100. Used by trtllm_smoke.py and by
+# tensorrt_llm.tools.dspark_profile_costs, which turns on confidence
+# scheduling itself while it profiles.
+max_batch_size: 64
+max_num_tokens: 8192
+max_seq_len: 8192
+disable_overlap_scheduler: false
+enable_chunked_prefill: true
+cuda_graph_config:
+  enable_padding: true
+  max_batch_size: 64
+  # The cost table needs a row for every batch size captured here.
+  batch_sizes: [1, 4, 16, 64]
+kv_cache_config:
+  enable_block_reuse: false
+  free_gpu_memory_fraction: 0.6
+speculative_config:
+  decoding_type: DSpark
+  speculative_model: deepseek-ai/dspark_qwen3_4b_block7
+  max_draft_len: 7
