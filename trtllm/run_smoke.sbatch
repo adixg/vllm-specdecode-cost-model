@@ -12,7 +12,7 @@
 #SBATCH --time=00:30:00
 #SBATCH --output=slurm-%j.out
 
-set -euo pipefail
+set -eo pipefail
 cd "$SLURM_SUBMIT_DIR"
 
 module load anaconda3
@@ -22,6 +22,15 @@ conda activate "$HOME/scratch/conda-envs/trtllm"
 export HF_HOME="${HF_HOME:-$HOME/scratch/hf}"
 export HF_HUB_OFFLINE=1
 export TOKENIZERS_PARALLELISM=false
+
+# FlashInfer JIT-compiles kernels (e.g. rope) at warmup with nvcc. The conda
+# cuda-nvcc activation points nvcc at conda's g++, which cannot find cc1plus
+# on PACE, so use the Spack GCC 12.3 host compiler instead.
+G=/usr/local/pace-apps/spack/packages/linux-rhel9-x86_64_v3/gcc-11.3.1/gcc-12.3.0-ukkkutsxfl5kpnnaxflpkq2jtliwthfz/bin
+export PATH="$G:$PATH"
+export CC="$G/gcc" CXX="$G/g++" NVCC_CCBIN="$G/g++"
+export NVCC_PREPEND_FLAGS="-ccbin $G/g++" NVCC_APPEND_FLAGS=""
+export CUDA_HOME="$CONDA_PREFIX"
 
 nvidia-smi
 python -c "import tensorrt_llm, torch; print('TRT-LLM', tensorrt_llm.__version__, 'torch', torch.__version__, torch.version.cuda)"
