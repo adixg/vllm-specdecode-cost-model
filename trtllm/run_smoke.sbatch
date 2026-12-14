@@ -38,15 +38,28 @@ nvidia-smi
 python -c "import tensorrt_llm, torch; print('TRT-LLM', tensorrt_llm.__version__, 'torch', torch.__version__, torch.version.cuda)"
 mkdir -p results
 
-CFG=trtllm/qwen3_4b_dspark.yaml
+# Load models from plain local folders rather than the shared HF hub cache, whose
+# snapshot index has broken twice. Fetch once on a login node with:
+#   hf download Qwen/Qwen3-4B --local-dir $HOME/scratch/models/Qwen3-4B
+#   hf download deepseek-ai/dspark_qwen3_4b_block7 --local-dir $HOME/scratch/models/dspark_qwen3_4b_block7
+MODELS="$HOME/scratch/models"
+TARGET="${TARGET:-$MODELS/Qwen3-4B}"
+DRAFT="${DRAFT:-$MODELS/dspark_qwen3_4b_block7}"
+for d in "$TARGET" "$DRAFT"; do
+    [ -f "$d/config.json" ] || { echo "missing model folder: $d"; exit 1; }
+done
+
+CFG="results/cfg_${SLURM_JOB_ID}.yaml"
+sed "s|^\( *speculative_model:\).*|\1 $DRAFT|" trtllm/qwen3_4b_dspark.yaml > "$CFG"
+grep speculative_model "$CFG"
 TABLE="results/trtllm_costs_${SLURM_JOB_ID}.json"
 
 echo "=== 1. DSpark, confidence scheduling off"
-python -u trtllm/trtllm_smoke.py --config "$CFG"
+python -u trtllm/trtllm_smoke.py --model "$TARGET" --config "$CFG"
 
 echo "=== 2. Profile the cost table (stock --prompt-len 64)"
 python -u -m tensorrt_llm.tools.dspark_profile_costs \
-    --model Qwen/Qwen3-4B --config "$CFG" --k 7 --output "$TABLE"
+    --model "$TARGET" --config "$CFG" --k 7 --output "$TABLE"
 
 echo "=== 3. DSpark, confidence scheduling on"
-python -u trtllm/trtllm_smoke.py --config "$CFG" --cost-table "$TABLE"
+python -u trtllm/trtllm_smoke.py --model "$TARGET" --config "$CFG" --cost-table "$TABLE"
