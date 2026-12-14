@@ -54,12 +54,34 @@ sed "s|^\( *speculative_model:\).*|\1 $DRAFT|" trtllm/qwen3_4b_dspark.yaml > "$C
 grep speculative_model "$CFG"
 TABLE="results/trtllm_costs_${SLURM_JOB_ID}.json"
 
+# TensorRT-LLM only allows confidence scheduling on targets that declare
+# supports_ragged_verification (DeepSeek-V4, Kimi K3). QWEN3_RAGGED=1 loads
+# trtllm/patches/sitecustomize.py in every process to declare it for Qwen3, so we
+# can test whether it works; steps 1 and 3 must then produce identical tokens.
+if [ "${QWEN3_RAGGED:-1}" = "1" ]; then
+    export PYTHONPATH="$PWD/trtllm/patches${PYTHONPATH:+:$PYTHONPATH}"
+fi
+OFF_TOK="results/tokens_off_${SLURM_JOB_ID}.json"
+ON_TOK="results/tokens_on_${SLURM_JOB_ID}.json"
+
 echo "=== 1. DSpark, confidence scheduling off"
-python -u trtllm/trtllm_smoke.py --model "$TARGET" --config "$CFG"
+python -u trtllm/trtllm_smoke.py --model "$TARGET" --config "$CFG" --dump-tokens "$OFF_TOK"
 
 echo "=== 2. Profile the cost table (stock --prompt-len 64)"
 python -u -m tensorrt_llm.tools.dspark_profile_costs \
     --model "$TARGET" --config "$CFG" --k 7 --output "$TABLE"
 
 echo "=== 3. DSpark, confidence scheduling on"
-python -u trtllm/trtllm_smoke.py --model "$TARGET" --config "$CFG" --cost-table "$TABLE"
+python -u trtllm/trtllm_smoke.py --model "$TARGET" --config "$CFG" --cost-table "$TABLE" --dump-tokens "$ON_TOK"
+
+echo "=== 4. Greedy tokens identical with scheduling off vs on?"
+python - "$OFF_TOK" "$ON_TOK" <<'PY'
+import json, sys
+a, b = (json.load(open(f)) for f in sys.argv[1:3])
+same = sum(x == y for x, y in zip(a, b))
+print(f"{same}/{len(a)} requests identical")
+for i, (x, y) in enumerate(zip(a, b)):
+    if x != y:
+        k = next((j for j, (u, v) in enumerate(zip(x, y)) if u != v), min(len(x), len(y)))
+        print(f"  request {i}: first difference at token {k} (lengths {len(x)} vs {len(y)})")
+PY

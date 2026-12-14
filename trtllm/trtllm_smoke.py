@@ -9,6 +9,7 @@ A feasibility check for H100 (SM90), not a benchmark.
 from __future__ import annotations
 
 import argparse
+import json
 import time
 
 import yaml
@@ -29,6 +30,8 @@ def main() -> None:
                    help="Enable confidence scheduling with this cost table.")
     p.add_argument("--num-prompts", type=int, default=16)
     p.add_argument("--max-tokens", type=int, default=256)
+    p.add_argument("--dump-tokens", default=None,
+                   help="Write the generated token ids to this JSON file.")
     args = p.parse_args()
 
     import tensorrt_llm
@@ -57,6 +60,10 @@ def main() -> None:
     print(f"{len(outs)} requests, {tokens} tokens in {elapsed:.2f}s "
           f"= {tokens / elapsed:.1f} tok/s", flush=True)
     print("sample:", outs[0].outputs[0].text[:300].replace("\n", " "), flush=True)
+    if args.dump_tokens:
+        with open(args.dump_tokens, "w") as f:
+            json.dump([list(o.outputs[0].token_ids) for o in outs], f)
+    llm.shutdown()
 
 
 if __name__ == "__main__":
