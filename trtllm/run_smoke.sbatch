@@ -31,6 +31,8 @@ export PATH="$G:$PATH"
 export CC="$G/gcc" CXX="$G/g++" NVCC_CCBIN="$G/g++"
 export NVCC_PREPEND_FLAGS="-ccbin $G/g++" NVCC_APPEND_FLAGS=""
 export CUDA_HOME="$CONDA_PREFIX"
+# FlashInfer links with -L$CUDA_HOME/lib64; conda keeps CUDA libs in lib/ and targets/.
+export LIBRARY_PATH="$CONDA_PREFIX/lib:$CONDA_PREFIX/lib/stubs:$CONDA_PREFIX/targets/x86_64-linux/lib:$CONDA_PREFIX/targets/x86_64-linux/lib/stubs${LIBRARY_PATH:+:$LIBRARY_PATH}"
 
 nvidia-smi
 python -c "import tensorrt_llm, torch; print('TRT-LLM', tensorrt_llm.__version__, 'torch', torch.__version__, torch.version.cuda)"
